@@ -25,7 +25,7 @@ Velda Edge HTTP Listener (:8090)
 ```
 
 Each service follows a clean layered structure:
-- `main.go` — `velda.Register` composition root & standalone entrypoint
+- `main.go` — composition root wiring `repo -> service -> handler` and running `app.Run(velda.Container)`
 - `handler.go` — HTTP routing, header/param/query parsing, response headers
 - `service.go` — business rules, validation, cache-aside orchestration
 - `repo.go` — parameterized PostgreSQL & Redis ETP queries
