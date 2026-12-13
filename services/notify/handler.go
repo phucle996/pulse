@@ -44,6 +44,10 @@ func (h *NotifyHandler) MarkRead(c *velda.Ctx) {
 }
 
 func (h *NotifyHandler) Stream(c *velda.Ctx) {
+	if _, ok := pulsekit.ResolveUser(c); !ok {
+		pulsekit.WriteError(c, 401, "missing or invalid bearer token")
+		return
+	}
 	c.ResHeader("cache-control", "no-cache")
 	c.Raw(200, "text/event-stream", []byte(": connected\n\n"))
 }

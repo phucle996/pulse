@@ -31,7 +31,7 @@ func (r *NotifyRepo) ListInbox(user string, limit int) (string, bool) {
 			'items', coalesce((SELECT json_agg(row_to_json(items)) FROM items), '[]'::json)
 		)::text AS payload`
 
-	return pulsekit.PGQueryPayload(sql, user, strconv.Itoa(limit))
+	return pulsekit.PGQueryPayload("pulse-pg-notify", sql, user, strconv.Itoa(limit))
 }
 
 func (r *NotifyRepo) MarkAllRead(user string) (string, bool) {
@@ -43,5 +43,5 @@ func (r *NotifyRepo) MarkAllRead(user string) (string, bool) {
 		)
 		SELECT json_build_object('marked_read', (SELECT count(*) FROM upd))::text AS payload`
 
-	return pulsekit.PGQueryPayload(sql, user)
+	return pulsekit.PGQueryPayload("pulse-pg-notify", sql, user)
 }

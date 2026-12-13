@@ -11,7 +11,7 @@ import (
 type FeedRepo struct{}
 
 func (r *FeedRepo) GetCache(key string) (string, bool) {
-	res := velda.ETP("pulse-redis").Get(key)
+	res := velda.ETP("pulse-redis-feed").Get(key)
 	if !res.OK || len(res.Body) <= 2 {
 		return "", false
 	}
@@ -19,12 +19,12 @@ func (r *FeedRepo) GetCache(key string) (string, bool) {
 }
 
 func (r *FeedRepo) SetCache(key, val, ttlSecs string) {
-	_ = velda.ETP("pulse-redis").SetEX(key, val, ttlSecs)
+	_ = velda.ETP("pulse-redis-feed").SetEX(key, val, ttlSecs)
 }
 
 func (r *FeedRepo) InvalidateFeedCaches() {
-	_ = velda.ETP("pulse-redis").Del("pulse:feed:::15:0")
-	_ = velda.ETP("pulse-redis").Del("pulse:trending")
+	_ = velda.ETP("pulse-redis-feed").Del("pulse:feed:::15:0")
+	_ = velda.ETP("pulse-redis-feed").Del("pulse:trending")
 }
 
 func (r *FeedRepo) QueryFeed(limit, offset int, tag, author string) (string, bool) {
@@ -61,7 +61,7 @@ func (r *FeedRepo) QueryFeed(limit, offset int, tag, author string) (string, boo
 			'items', coalesce((SELECT json_agg(row_to_json(page)) FROM page), '[]'::json)
 		)::text AS payload`
 
-	return pulsekit.PGQueryPayload(sql, strconv.Itoa(limit), strconv.Itoa(offset), tag, author)
+	return pulsekit.PGQueryPayload("pulse-pg-feed", sql, strconv.Itoa(limit), strconv.Itoa(offset), tag, author)
 }
 
 func (r *FeedRepo) FindPostDetail(id int64) (string, bool) {
@@ -88,7 +88,7 @@ func (r *FeedRepo) FindPostDetail(id int64) (string, bool) {
 		)::text AS payload
 		FROM feed.posts p WHERE p.id = $1::bigint LIMIT 1`
 
-	return pulsekit.PGQueryPayload(sql, strconv.FormatInt(id, 10))
+	return pulsekit.PGQueryPayload("pulse-pg-feed", sql, strconv.FormatInt(id, 10))
 }
 
 func (r *FeedRepo) InsertPost(author, title, body, tags string) (string, bool) {
@@ -119,7 +119,7 @@ func (r *FeedRepo) InsertPost(author, title, body, tags string) (string, bool) {
 			'created_at', to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
 		)::text AS payload FROM ins`
 
-	return pulsekit.PGQueryPayload(sql, author, pulsekit.B64Param(title), pulsekit.B64Param(body), pulsekit.B64Param(tags))
+	return pulsekit.PGQueryPayload("pulse-pg-feed", sql, author, pulsekit.B64Param(title), pulsekit.B64Param(body), pulsekit.B64Param(tags))
 }
 
 func (r *FeedRepo) ToggleLike(postID int64, actor string) (string, bool) {
@@ -154,7 +154,7 @@ func (r *FeedRepo) ToggleLike(postID int64, actor string) (string, bool) {
 		)::text AS payload
 		FROM target t`
 
-	return pulsekit.PGQueryPayload(sql, strconv.FormatInt(postID, 10), actor)
+	return pulsekit.PGQueryPayload("pulse-pg-feed", sql, strconv.FormatInt(postID, 10), actor)
 }
 
 func (r *FeedRepo) InsertComment(postID int64, actor, body string) (string, bool) {
@@ -181,7 +181,7 @@ func (r *FeedRepo) InsertComment(postID int64, actor, body string) (string, bool
 			'created_at', to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
 		)::text AS payload FROM ins`
 
-	return pulsekit.PGQueryPayload(sql, strconv.FormatInt(postID, 10), actor, pulsekit.B64Param(body))
+	return pulsekit.PGQueryPayload("pulse-pg-feed", sql, strconv.FormatInt(postID, 10), actor, pulsekit.B64Param(body))
 }
 
 func (r *FeedRepo) DeletePost(postID int64, actor string) (string, bool) {
@@ -200,5 +200,5 @@ func (r *FeedRepo) DeletePost(postID int64, actor string) (string, bool) {
 			'deleted', EXISTS (SELECT 1 FROM del_post)
 		)::text AS payload`
 
-	return pulsekit.PGQueryPayload(sql, strconv.FormatInt(postID, 10), actor)
+	return pulsekit.PGQueryPayload("pulse-pg-feed", sql, strconv.FormatInt(postID, 10), actor)
 }

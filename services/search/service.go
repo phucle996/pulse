@@ -3,6 +3,8 @@ package main
 import (
 	"strconv"
 	"strings"
+
+	"pulse/internal/pulsekit"
 )
 
 type SearchService struct {
@@ -18,7 +20,7 @@ func (s *SearchService) Search(q string, limit int) (int, string, string) {
 	if lower == "boom" || lower == "timeout" {
 		return 503, `{"error":"search shard temporarily unavailable"}`, ""
 	}
-	cacheKey := "pulse:search:" + lower + ":" + strconv.Itoa(limit)
+	cacheKey := "pulse:search:" + pulsekit.SanitizeCachePart(lower) + ":" + strconv.Itoa(limit)
 	if cached, hit := s.repo.GetCache(cacheKey); hit {
 		return 200, cached, "HIT"
 	}

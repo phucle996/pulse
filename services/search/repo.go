@@ -11,7 +11,7 @@ import (
 type SearchRepo struct{}
 
 func (r *SearchRepo) GetCache(key string) (string, bool) {
-	res := velda.ETP("pulse-redis").Get(key)
+	res := velda.ETP("pulse-redis-search").Get(key)
 	if !res.OK || len(res.Body) <= 2 {
 		return "", false
 	}
@@ -19,7 +19,7 @@ func (r *SearchRepo) GetCache(key string) (string, bool) {
 }
 
 func (r *SearchRepo) SetCache(key, val, ttlSecs string) {
-	_ = velda.ETP("pulse-redis").SetEX(key, val, ttlSecs)
+	_ = velda.ETP("pulse-redis-search").SetEX(key, val, ttlSecs)
 }
 
 func (r *SearchRepo) SearchPosts(q string, limit int) (string, bool) {
@@ -62,7 +62,7 @@ func (r *SearchRepo) SearchPosts(q string, limit int) (string, bool) {
 			), '[]'::json)
 		)::text AS payload`
 
-	return pulsekit.PGQueryPayload(sql, pulsekit.B64Param(q), strconv.Itoa(limit))
+	return pulsekit.PGQueryPayload("pulse-pg-search", sql, pulsekit.B64Param(q), strconv.Itoa(limit))
 }
 
 func (r *SearchRepo) TrendingTags() (string, bool) {
@@ -84,5 +84,5 @@ func (r *SearchRepo) TrendingTags() (string, bool) {
 			'tags', coalesce((SELECT json_agg(row_to_json(top_tags)) FROM top_tags), '[]'::json)
 		)::text AS payload`
 
-	return pulsekit.PGQueryPayload(sql)
+	return pulsekit.PGQueryPayload("pulse-pg-search", sql)
 }

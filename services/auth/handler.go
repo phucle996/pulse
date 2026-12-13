@@ -29,9 +29,14 @@ func (h *AuthHandler) Health(c *velda.Ctx) {
 }
 
 func (h *AuthHandler) Register(c *velda.Ctx) {
+	secret, ok := pulsekit.JWTSecret(c)
+	if !ok {
+		pulsekit.WriteError(c, 503, "auth secret not configured")
+		return
+	}
 	body := c.Body()
 	st, out := h.svc.Register(
-		pulsekit.JWTSecret(c),
+		secret,
 		pulsekit.ExtractJSONString(body, "username"),
 		pulsekit.ExtractJSONString(body, "password"),
 		pulsekit.ExtractJSONString(body, "display_name"),
@@ -41,9 +46,14 @@ func (h *AuthHandler) Register(c *velda.Ctx) {
 }
 
 func (h *AuthHandler) Login(c *velda.Ctx) {
+	secret, ok := pulsekit.JWTSecret(c)
+	if !ok {
+		pulsekit.WriteError(c, 503, "auth secret not configured")
+		return
+	}
 	body := c.Body()
 	st, out := h.svc.Login(
-		pulsekit.JWTSecret(c),
+		secret,
 		pulsekit.ExtractJSONString(body, "username"),
 		pulsekit.ExtractJSONString(body, "password"),
 	)

@@ -7,17 +7,19 @@ import (
 	"encoding/hex"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/phucle996/velda-pack/go/velda"
 )
 
-const DefaultJWTSecret = "aurora-social-prod-jwt-secret-2026"
-
-func JWTSecret(c *velda.Ctx) []byte {
-	if s := strings.TrimSpace(c.Env("JWT_SECRET")); len(s) >= 16 {
-		return []byte(s)
+// JWTSecret reads the sealed JWT_SECRET injected into the container's in-memory env_buf.
+// Fails closed if missing or shorter than 16 bytes — never falls back to a hardcoded secret.
+func JWTSecret(c *velda.Ctx) ([]byte, bool) {
+	s := strings.TrimSpace(c.Env("JWT_SECRET"))
+	if len(s) < 16 {
+		return nil, false
 	}
-	return []byte(DefaultJWTSecret)
+	return []byte(s), true
 }
 
 func HashPassword(salt, password string) string {
@@ -41,7 +43,11 @@ func VerifyPassword(stored, password string) bool {
 
 func IssueJWT(secret []byte, username, role string) string {
 	hdr := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"HS256","typ":"JWT"}`))
-	claims := `{"sub":"` + EscapeJSON(username) + `","role":"` + EscapeJSON(role) + `","exp":4102444800}`
+	exp := int64(4102444800)
+	if now := time.Now().Unix(); now > 0 {
+		exp = now + 86400
+	}
+	claims := `{"sub":"` + EscapeJSON(username) + `","role":"` + EscapeJSON(role) + `","exp":` + strconv.FormatInt(exp, 10) + `}`
 	pay := base64.RawURLEncoding.EncodeToString([]byte(claims))
 	signing := hdr + "." + pay
 	mac := hmac.New(sha256.New, secret)
@@ -51,6 +57,10 @@ func IssueJWT(secret []byte, username, role string) string {
 }
 
 func ResolveUser(c *velda.Ctx) (string, bool) {
+	secret, ok := JWTSecret(c)
+	if !ok {
+		return "", false
+	}
 	auth := strings.TrimSpace(c.Header("authorization"))
 	if len(auth) < 8 || !strings.EqualFold(auth[:7], "bearer ") {
 		return "", false
@@ -61,7 +71,7 @@ func ResolveUser(c *velda.Ctx) (string, bool) {
 		return "", false
 	}
 	signing := parts[0] + "." + parts[1]
-	mac := hmac.New(sha256.New, JWTSecret(c))
+	mac := hmac.New(sha256.New, secret)
 	mac.Write([]byte(signing))
 	wantSig := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 	if !hmac.Equal([]byte(parts[2]), []byte(wantSig)) {
@@ -71,7 +81,13 @@ func ResolveUser(c *velda.Ctx) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	sub := ExtractJSONString(string(raw), "sub")
+	claimsStr := string(raw)
+	if now := time.Now().Unix(); now > 0 {
+		if exp, hasExp := ExtractJSONInt64(claimsStr, "exp"); hasExp && exp <= now {
+			return "", false
+		}
+	}
+	sub := ExtractJSONString(claimsStr, "sub")
 	if sub == "" {
 		return "", false
 	}
@@ -96,16 +112,30 @@ func MetaParams(vals ...string) string {
 	return b.String()
 }
 
-func PGQueryPayload(sql string, params ...string) (string, bool) {
-	res := velda.ETP("pulse-pg").Query(sql, MetaParams(params...))
+func PGQueryPayload(etpID, sql string, params ...string) (string, bool) {
+	res := velda.ETP(etpID).Query(sql, MetaParams(params...))
 	if !res.OK {
 		return "", false
 	}
 	return ExtractJSONString(res.Body, "payload"), true
 }
 
-func PGExec(sql string, params ...string) bool {
-	return velda.ETP("pulse-pg").Exec(sql, MetaParams(params...)).OK
+func PGExec(etpID, sql string, params ...string) bool {
+	return velda.ETP(etpID).Exec(sql, MetaParams(params...)).OK
+}
+
+func SanitizeCachePart(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); i++ {
+		ch := s[i]
+		if (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '-' || ch == '_' {
+			b.WriteByte(ch)
+		} else {
+			b.WriteByte('_')
+		}
+	}
+	return b.String()
 }
 
 func WriteError(c *velda.Ctx, status int, msg string) {
@@ -140,6 +170,40 @@ func EscapeJSON(s string) string {
 		}
 	}
 	return b.String()
+}
+
+func ExtractJSONInt64(raw, key string) (int64, bool) {
+	quotedKey := `"` + key + `"`
+	pos := 0
+	for {
+		idx := strings.Index(raw[pos:], quotedKey)
+		if idx < 0 {
+			return 0, false
+		}
+		i := pos + idx + len(quotedKey)
+		for i < len(raw) && (raw[i] == ' ' || raw[i] == '\t' || raw[i] == '\n' || raw[i] == '\r') {
+			i++
+		}
+		if i < len(raw) && raw[i] == ':' {
+			i++
+			for i < len(raw) && (raw[i] == ' ' || raw[i] == '\t' || raw[i] == '\n' || raw[i] == '\r') {
+				i++
+			}
+			start := i
+			if i < len(raw) && raw[i] == '-' {
+				i++
+			}
+			for i < len(raw) && raw[i] >= '0' && raw[i] <= '9' {
+				i++
+			}
+			if i == start {
+				return 0, false
+			}
+			v, err := strconv.ParseInt(raw[start:i], 10, 64)
+			return v, err == nil
+		}
+		pos = pos + idx + len(quotedKey)
+	}
 }
 
 func ExtractJSONString(raw, key string) string {

@@ -29,7 +29,7 @@ func (r *AuthRepo) InsertUser(username, pwHash, displayName, bio string) (string
 			'created_at', to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
 		)::text AS payload FROM ins`
 
-	return pulsekit.PGQueryPayload(sql, username, pwHash, pulsekit.B64Param(displayName), pulsekit.B64Param(bio))
+	return pulsekit.PGQueryPayload("pulse-pg-auth", sql, username, pwHash, pulsekit.B64Param(displayName), pulsekit.B64Param(bio))
 }
 
 func (r *AuthRepo) FindCredentials(username string) (string, bool) {
@@ -40,7 +40,7 @@ func (r *AuthRepo) FindCredentials(username string) (string, bool) {
 			'role', role
 		)::text AS payload
 		FROM auth.users WHERE username = $1 LIMIT 1`
-	return pulsekit.PGQueryPayload(sql, username)
+	return pulsekit.PGQueryPayload("pulse-pg-auth", sql, username)
 }
 
 func (r *AuthRepo) FindProfile(target, viewer string) (string, bool) {
@@ -58,7 +58,7 @@ func (r *AuthRepo) FindProfile(target, viewer string) (string, bool) {
 			'created_at', to_char(u.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
 		)::text AS payload
 		FROM auth.users u WHERE u.username = $1 LIMIT 1`
-	return pulsekit.PGQueryPayload(sql, target, viewer)
+	return pulsekit.PGQueryPayload("pulse-pg-auth", sql, target, viewer)
 }
 
 func (r *AuthRepo) UpdateProfile(username, displayName, bio string) bool {
@@ -67,7 +67,7 @@ func (r *AuthRepo) UpdateProfile(username, displayName, bio string) bool {
 		SET display_name = convert_from(decode($2, 'base64'), 'UTF8'),
 		    bio = convert_from(decode($3, 'base64'), 'UTF8')
 		WHERE username = $1`
-	return pulsekit.PGExec(sql, username, pulsekit.B64Param(displayName), pulsekit.B64Param(bio))
+	return pulsekit.PGExec("pulse-pg-auth", sql, username, pulsekit.B64Param(displayName), pulsekit.B64Param(bio))
 }
 
 func (r *AuthRepo) ListSuggested(viewer string, limit int) (string, bool) {
@@ -88,7 +88,7 @@ func (r *AuthRepo) ListSuggested(viewer string, limit int) (string, bool) {
 		SELECT json_build_object(
 			'users', coalesce((SELECT json_agg(row_to_json(ranked)) FROM ranked), '[]'::json)
 		)::text AS payload`
-	return pulsekit.PGQueryPayload(sql, viewer, strconv.Itoa(limit))
+	return pulsekit.PGQueryPayload("pulse-pg-auth", sql, viewer, strconv.Itoa(limit))
 }
 
 func (r *AuthRepo) ToggleFollow(actor, target string) (string, bool) {
@@ -121,5 +121,5 @@ func (r *AuthRepo) ToggleFollow(actor, target string) (string, bool) {
 			) + (SELECT count(*) FROM ins) - (SELECT count(*) FROM del)
 		)::text AS payload
 		FROM target_exists te`
-	return pulsekit.PGQueryPayload(sql, actor, target)
+	return pulsekit.PGQueryPayload("pulse-pg-auth", sql, actor, target)
 }

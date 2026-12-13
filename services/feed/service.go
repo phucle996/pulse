@@ -3,6 +3,8 @@ package main
 import (
 	"strconv"
 	"strings"
+
+	"pulse/internal/pulsekit"
 )
 
 type FeedService struct {
@@ -10,7 +12,7 @@ type FeedService struct {
 }
 
 func (s *FeedService) ListFeed(viewer string, limit, offset int, tag, author string) (int, string, string) {
-	cacheKey := "pulse:feed:" + tag + ":" + author + ":" + strconv.Itoa(limit) + ":" + strconv.Itoa(offset)
+	cacheKey := "pulse:feed:" + pulsekit.SanitizeCachePart(tag) + ":" + pulsekit.SanitizeCachePart(author) + ":" + strconv.Itoa(limit) + ":" + strconv.Itoa(offset)
 	if viewer == "" {
 		if cached, hit := s.repo.GetCache(cacheKey); hit {
 			return 200, cached, "HIT"
